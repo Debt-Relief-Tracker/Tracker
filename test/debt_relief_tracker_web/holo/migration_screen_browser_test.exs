@@ -60,7 +60,7 @@ defmodule DebtReliefTrackerWeb.Holo.MigrationScreenBrowserTest do
     for table <- ~w(debts payments activity_logs retirement_profiles) do
       %{rows: [[n]]} =
         Ecto.Adapters.SQL.query!(
-          DebtReliefTracker.Repo.active_repo(),
+          DebtReliefTracker.Repo,
           "SELECT count(*) FROM \"#{table}\"",
           []
         )

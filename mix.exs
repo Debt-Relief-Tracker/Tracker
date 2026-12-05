@@ -44,7 +44,6 @@ defmodule DebtReliefTracker.MixProject do
       {:phoenix, "~> 1.8.0"},
       {:phoenix_ecto, "~> 4.5"},
       {:ecto_sql, "~> 3.13"},
-      {:ecto_sqlite3, ">= 0.0.0"},
       {:postgrex, ">= 0.0.0"},
       {:phoenix_html, "~> 4.1"},
       {:phoenix_live_reload, "~> 1.2", only: :dev},
@@ -88,14 +87,6 @@ defmodule DebtReliefTracker.MixProject do
   #     $ mix setup
   #
   # See the documentation for `Mix` for more info on aliases.
-  # `mix test` targets Sqlite unless DATABASE_URL is set (scripts/pg_test.sh),
-  # in which case config/runtime.exs activates Repo.Postgres.
-  defp test_repo do
-    if System.get_env("DATABASE_URL"),
-      do: "DebtReliefTracker.Repo.Postgres",
-      else: "DebtReliefTracker.Repo.Sqlite"
-  end
-
   defp aliases do
     [
       setup: [
@@ -105,22 +96,15 @@ defmodule DebtReliefTracker.MixProject do
         "cmd --cd assets npm install",
         "assets.build"
       ],
-      # Only the Sqlite repo is targeted here: it's the self-hosted default,
-      # and the two-repo setup (docs/architecture/0001-dual-database-adapter.md)
-      # means the untargeted ecto.* tasks would otherwise try (and fail) to
-      # also set up Repo.Postgres, which has no local config.
-      "ecto.setup": [
-        "ecto.create -r DebtReliefTracker.Repo.Sqlite",
-        "ecto.migrate -r DebtReliefTracker.Repo.Sqlite"
-      ],
-      "ecto.reset": ["ecto.drop -r DebtReliefTracker.Repo.Sqlite", "ecto.setup"],
+      "ecto.setup": ["ecto.create", "ecto.migrate"],
+      "ecto.reset": ["ecto.drop", "ecto.setup"],
       test: [
         # Hologram stays off in :test unless asked (it slows compiles); the
         # /app page tests need it, and it is read at compile time, so this
         # must run before anything compiles.
         fn _ -> System.put_env("HOLOGRAM_START", "1") end,
-        "ecto.create --quiet -r #{test_repo()}",
-        "ecto.migrate --quiet -r #{test_repo()}",
+        "ecto.create --quiet",
+        "ecto.migrate --quiet",
         "test"
       ],
       "assets.setup": ["tailwind.install --if-missing", "esbuild.install --if-missing"],

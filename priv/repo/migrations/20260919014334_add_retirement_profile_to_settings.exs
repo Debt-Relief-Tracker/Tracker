@@ -1,4 +1,4 @@
-defmodule DebtReliefTracker.Repo.Sqlite.Migrations.AddRetirementProfileToSettings do
+defmodule DebtReliefTracker.Repo.Migrations.AddRetirementProfileToSettings do
   use Ecto.Migration
 
   def change do

@@ -1,4 +1,4 @@
-defmodule DebtReliefTracker.Repo.Sqlite.Migrations.DropPlaintextColumns do
+defmodule DebtReliefTracker.Repo.Migrations.DropPlaintextColumns do
   use Ecto.Migration
 
   # Drops the original plaintext columns now that their encrypted "_enc"

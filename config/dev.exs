@@ -1,10 +1,14 @@
 import Config
 
-# Configure your database. Set DATABASE_URL to develop against Postgres
-# instead (see config/runtime.exs) -- this is the SQLite default.
-config :debt_relief_tracker, DebtReliefTracker.Repo.Sqlite,
-  database: Path.expand("../data/debt_relief_tracker_dev.db", __DIR__),
-  pool_size: 5,
+# Configure your database: a local Postgres, connecting as the `postgres` user
+# over localhost. Set DATABASE_URL to point somewhere else (see
+# config/runtime.exs), e.g. when your local Postgres needs a password.
+config :debt_relief_tracker, DebtReliefTracker.Repo,
+  username: "postgres",
+  password: "postgres",
+  hostname: "localhost",
+  database: "debt_relief_tracker_dev",
+  pool_size: 10,
   stacktrace: true,
   show_sensitive_data_on_connection_error: true
 

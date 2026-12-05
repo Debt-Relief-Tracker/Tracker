@@ -37,8 +37,8 @@ defmodule DebtReliefTracker.CSVExportTest do
              ]
 
       # Encrypted decimal columns preserve the exact precision entered
-      # (opaque ciphertext, no SQLite NUMERIC-affinity coercion), unlike the
-      # pre-encryption behavior where SQLite silently normalized a
+      # (opaque ciphertext, so no numeric normalisation of "1000.00"), unlike the
+      # pre-encryption behavior where the database silently normalized a
       # whole-number-valued TEXT like "1000.00" to an INTEGER storage class
       # and lost the trailing zeros on read.
       assert row == [

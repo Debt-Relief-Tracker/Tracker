@@ -20,7 +20,7 @@ defmodule DebtReliefTracker.E2EE.PlainGuardTest do
     pop = populate!(ws, owner)
     create_vault!(ws)
     {:ok, export} = DebtReliefTracker.E2EE.Migration.export(ws, owner)
-    {:ok, _} = fin(ws, owner, export.digest, [compact: false] ++ vopts(ws))
+    {:ok, _} = fin(ws, owner, export.digest, vopts(ws))
     pop
   end
 

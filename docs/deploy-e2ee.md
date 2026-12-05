@@ -5,8 +5,8 @@ Background: `docs/architecture/0007-e2ee.md` ("Production rollout"). Step 2 is
 
 ## Step 0 - prechecks (before step 1)
 
-- [ ] `mix test` green (SQLite) and `scripts/pg_test.sh` green (Postgres is the
-      production path).
+- [ ] `mix test` green (against Postgres; `scripts/pg_test.sh` gives you a
+      throwaway one).
 - [ ] Take a Render Postgres backup: Dashboard -> your Postgres -> Backups ->
       "Create backup" (or `pg_dump "$EXTERNAL_DATABASE_URL" -Fc -f pre-e2ee.dump`).
       Keep it until you are sure; note it holds plaintext (encrypted only by the
@@ -61,7 +61,7 @@ Background: `docs/architecture/0007-e2ee.md` ("Production rollout"). Step 2 is
 | `E2EE` | no (**new**) | `true`/`1`/`yes` enables E2EE. Step 2 only. |
 | `PHX_HOST` | yes (required in prod) | public hostname; also decides the localhost exemption for E2EE-without-OIDC. Unset in a prod release counts as PUBLIC, so E2EE without OIDC refuses to boot |
 | `FORCE_SSL` | no (**set `true` on Render**) | `true`/`1`/`yes`: redirect HTTP to HTTPS (honours `x-forwarded-proto`, as Render terminates TLS), send HSTS and mark cookies (incl. the session cookie) `Secure`. Default off so plain-HTTP self-hosting (Docker on localhost) keeps working; never enable it without HTTPS in front |
-| `DATABASE_URL` | yes on Render | `ecto://...` Postgres URL; unset -> SQLite at `DATABASE_PATH` |
+| `DATABASE_URL` | yes (required in prod) | `ecto://...` Postgres URL; the release refuses to boot without it |
 | `DATABASE_USE_SSL` | no | SSL on unless `false`/`0` |
 | `ENCRYPTION_KEY` | yes | Cloak key, 32 random bytes base64. Never change/lose |
 | `SECRET_KEY_BASE` | yes | `mix phx.gen.secret` |
@@ -95,6 +95,5 @@ and test never call it. After a production build, check:
 Every plaintext write in the contexts (`Debts`, `Payments`, `DuePayments`,
 `Settings`, `ActivityLog`, hence `Storage.Plain`) runs through
 `E2EE.PlainGuard`: in the write's own transaction it locks the workspace row
-(Postgres `FOR SHARE`, conflicting with finalize's `FOR UPDATE`; SQLite
-no-op write for the single write lock) and returns
+(Postgres `FOR SHARE`, conflicting with finalize's `FOR UPDATE`) and returns
 `{:error, :workspace_encrypted}` if the workspace has a vault. No migration.

@@ -31,7 +31,7 @@ defmodule DebtReliefTrackerWeb.Holo.MigrationRecoveryBrowserTest do
   defp plaintext_rows(table) do
     %{rows: [[n]]} =
       Ecto.Adapters.SQL.query!(
-        DebtReliefTracker.Repo.active_repo(),
+        DebtReliefTracker.Repo,
         "SELECT count(*) FROM \"#{table}\"",
         []
       )

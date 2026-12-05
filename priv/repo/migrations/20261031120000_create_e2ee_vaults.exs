@@ -1,4 +1,4 @@
-defmodule DebtReliefTracker.Repo.Sqlite.Migrations.CreateE2eeVaults do
+defmodule DebtReliefTracker.Repo.Migrations.CreateE2eeVaults do
   @moduledoc """
   Server side of the end-to-end encrypted mode (docs/architecture/0007-e2ee.md).
 

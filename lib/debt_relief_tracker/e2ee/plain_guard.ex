@@ -9,15 +9,12 @@ defmodule DebtReliefTracker.E2EE.PlainGuard do
   the commit. Every plaintext write path in the contexts runs inside
   `transaction/2`, which, in the same transaction as the write:
 
-    * PostgreSQL: takes `SELECT ... FOR SHARE` on the workspace row. That
+    * takes `SELECT ... FOR SHARE` on the workspace row. That
       conflicts with finalize's `FOR UPDATE`, so the write either waits for
       finalize to commit (then sees the vault and refuses) or finalize waits
       for the write to commit (then its digest covers the new row and it
       answers `:changed`). Concurrent plaintext writers do not block each
       other.
-    * SQLite: does a no-op write on the workspace row first, which takes the
-      single write lock for the whole transaction (the same trick finalize
-      uses), so the check and the write are atomic w.r.t. finalize.
 
   then refuses with `{:error, :workspace_encrypted}` if an `e2ee_vaults` row
   exists. No schema change; the vault row is the single source of truth.
@@ -54,18 +51,10 @@ defmodule DebtReliefTracker.E2EE.PlainGuard do
   end
 
   defp lock_and_check!(workspace_id) do
-    if Repo.active_repo() == DebtReliefTracker.Repo.Postgres do
-      Repo.one(
-        from(w in Workspace, where: w.id == ^workspace_id, lock: "FOR SHARE", select: w.id),
-        @q
-      )
-    else
-      Repo.update_all(
-        from(w in Workspace, where: w.id == ^workspace_id, update: [set: [name: w.name]]),
-        [],
-        @q
-      )
-    end
+    Repo.one(
+      from(w in Workspace, where: w.id == ^workspace_id, lock: "FOR SHARE", select: w.id),
+      @q
+    )
 
     # A fresh statement: under READ COMMITTED it sees a vault committed while
     # we waited for the lock.

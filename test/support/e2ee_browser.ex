@@ -174,30 +174,16 @@ defmodule DebtReliefTracker.E2EEBrowser do
 
   @doc "Every row of every table on the server (the proof that only ciphertext is stored)."
   def all_rows do
-    repo = DebtReliefTracker.Repo.active_repo()
+    repo = DebtReliefTracker.Repo
 
-    tables =
-      case repo.__adapter__() do
-        Ecto.Adapters.Postgres ->
-          %{rows: rows} =
-            Ecto.Adapters.SQL.query!(
-              repo,
-              "SELECT tablename FROM pg_tables WHERE schemaname = current_schema()",
-              []
-            )
+    %{rows: table_rows} =
+      Ecto.Adapters.SQL.query!(
+        repo,
+        "SELECT tablename FROM pg_tables WHERE schemaname = current_schema()",
+        []
+      )
 
-          List.flatten(rows)
-
-        _ ->
-          %{rows: rows} =
-            Ecto.Adapters.SQL.query!(
-              repo,
-              "SELECT name FROM sqlite_master WHERE type = 'table'",
-              []
-            )
-
-          List.flatten(rows)
-      end
+    tables = List.flatten(table_rows)
 
     for table <- tables, table != "schema_migrations" do
       %{rows: rows} = Ecto.Adapters.SQL.query!(repo, ~s(SELECT * FROM "#{table}"), [])

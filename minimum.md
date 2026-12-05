@@ -2,7 +2,7 @@
 
 A self-hosted personal debt payoff tracker focused on **freeing up monthly cash flow as fast as possible**.
 
-> The debts in the app on first run are **placeholder examples**. Edit them in the UI to match your own. Your real data is saved to a sqlite file that is gitignored.
+> The debts in the app on first run are **placeholder examples**. Edit them in the UI to match your own. Your real data is saved in your PostgreSQL database.
 
 ## Features
 

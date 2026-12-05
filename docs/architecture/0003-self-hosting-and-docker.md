@@ -4,6 +4,13 @@
 
 Accepted.
 
+> **Update (ADR 0008):** SQLite support was removed. The Postgres sidecar,
+> `DATABASE_URL` requirement and removal of the `/data` volume described in
+> [ADR 0008](0008-postgres-only.md) replace the SQLite-specific parts below
+> (SQLite default, `DATABASE_PATH`, the `/data` bind mount, the
+> `docker-compose.postgres.yml` overlay and the dual-repo migrate note). The
+> rest of this ADR still holds.
+
 ## Context
 
 The app is distributed as a Docker image for self-hosters. It needs to boot

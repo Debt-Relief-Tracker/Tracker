@@ -277,8 +277,7 @@ defmodule DebtReliefTracker.E2EE.Vaults do
     end)
   end
 
-  # Serialises concurrent wrap changes on one vault (a row lock on Postgres;
-  # SQLite already serialises writers) so the "last wrap" and wrap-count checks
+  # Serialises concurrent wrap changes on one vault (takes a row lock) so the "last wrap" and wrap-count checks
   # cannot race.
   defp lock_vault(ws) do
     now = DateTime.utc_now()

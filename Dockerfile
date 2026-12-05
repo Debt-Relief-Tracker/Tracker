@@ -99,13 +99,6 @@ ENV LC_ALL=en_US.UTF-8
 WORKDIR "/app"
 RUN chown nobody /app
 
-# Self-hosted SQLite default (docs/architecture/0001-dual-database-adapter.md):
-# operators bind-mount a host directory here to persist the database file.
-# Set DATABASE_URL instead to use Postgres -- DATABASE_PATH is then ignored.
-RUN mkdir -p /data && chown nobody:root /data
-VOLUME ["/data"]
-ENV DATABASE_PATH="/data/debt_tracker.db"
-
 # set runner ENV
 ENV MIX_ENV="prod"
 

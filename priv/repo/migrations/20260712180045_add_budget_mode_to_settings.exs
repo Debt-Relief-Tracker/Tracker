@@ -1,4 +1,4 @@
-defmodule DebtReliefTracker.Repo.Sqlite.Migrations.AddBudgetModeToSettings do
+defmodule DebtReliefTracker.Repo.Migrations.AddBudgetModeToSettings do
   use Ecto.Migration
 
   def change do

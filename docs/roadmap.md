@@ -4,6 +4,11 @@ Checklist tracking [`plan.md`](plan.md). Check items off as they land; add
 new sub-items as work is discovered, but keep phase numbers/titles stable so
 this stays a stable reference from commit messages and PRs.
 
+> **Note:** SQLite support has since been removed -- PostgreSQL is the only
+> database ([ADR 0008](architecture/0008-postgres-only.md)). Items below that
+> mention SQLite, `Repo.Sqlite`, `DATABASE_PATH` or
+> `docker-compose.postgres.yml` describe what was true when they landed.
+
 ## Documentation
 
 - [x] `docs/plan.md`
@@ -12,6 +17,7 @@ this stays a stable reference from commit messages and PRs.
 - [x] `docs/architecture/0002-auth-and-sharing-model.md`
 - [x] `docs/architecture/0003-self-hosting-and-docker.md`
 - [x] `docs/architecture/0004-charting-library.md`
+- [x] `docs/architecture/0008-postgres-only.md` (supersedes 0001)
 
 ## Phase 1 — Bootstrap the Phoenix app
 
@@ -471,3 +477,24 @@ Branch `e2ee-spike`. Plan: `docs/architecture/0007-e2ee.md`.
 - [ ] Docker build/run verified on a machine with Docker -- the
       release/migration path it depends on is verified (Phase 6), Docker
       itself is not
+
+## Phase 15 — Postgres only (SQLite removed)
+
+See [ADR 0008](architecture/0008-postgres-only.md).
+
+- [x] Single real `DebtReliefTracker.Repo` (Postgres adapter); facade,
+      `Repo.Sqlite`, `Repo.Postgres`, `active_repo`/`configured_repo` removed
+- [x] `ecto_sqlite3`/`exqlite` dropped from `mix.exs` and `mix.lock`
+- [x] `DATABASE_URL` required in prod; `DATABASE_PATH` no longer read;
+      dev/test default to localhost Postgres
+- [x] `docker-compose.yml` runs the app + a Postgres sidecar;
+      `docker-compose.postgres.yml` and the `/data` volume removed
+- [x] SQLite branches removed from E2EE locking, audit task and tests; the
+      migration race tests assert the Postgres guarantees
+- [x] Migration module namespace renamed (bodies untouched)
+- [x] `.github/workflows/ci.yml` (format, compile, tests on a Postgres service,
+      migrations up/down/up, Docker smoke test)
+- [x] README: Postgres requirement, compose example, backups, tests, CI,
+      upgrading from SQLite
+- [ ] Verify on a machine with Docker: `docker compose up` end to end (not
+      possible in the environment this change was written in)

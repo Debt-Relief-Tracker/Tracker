@@ -31,9 +31,6 @@
 /tmp/
 .elixir_ls
 
-# Local dev/test SQLite database files (see config/dev.exs, config/test.exs)
-/data/
-
 # Mix artifacts
 /_build/
 /deps/
