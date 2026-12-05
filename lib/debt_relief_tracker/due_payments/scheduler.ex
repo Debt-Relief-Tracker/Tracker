@@ -5,8 +5,8 @@ defmodule DebtReliefTracker.DuePayments.Scheduler do
   `user: nil`). A plain `GenServer` rather than a job-queue library (e.g.
   Oban): this app has no existing job infrastructure, runs single-instance
   self-hosted, and the job itself is "check hourly whether a date has
-  passed" -- Oban would need its own migrations/wiring across both
-  `Repo.Sqlite` and `Repo.Postgres` for something this simple.
+  passed" -- Oban would need its own migrations/wiring for something this
+  simple.
 
   Checking hourly (rather than daily, or exactly at the due time) is
   plenty of resolution for a day-granularity `due_day`, and

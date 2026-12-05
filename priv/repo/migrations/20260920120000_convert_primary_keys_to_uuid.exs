@@ -1,4 +1,4 @@
-defmodule DebtReliefTracker.Repo.Sqlite.Migrations.ConvertPrimaryKeysToUuid do
+defmodule DebtReliefTracker.Repo.Migrations.ConvertPrimaryKeysToUuid do
   @moduledoc """
   Converts every table's primary key from an integer auto-increment to a
   UUID (`:binary_id`), and every foreign key that references it, so raw

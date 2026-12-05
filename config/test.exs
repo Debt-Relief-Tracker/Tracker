@@ -5,11 +5,16 @@ import Config
 # The MIX_TEST_PARTITION environment variable can be used
 # to provide built-in test partitioning in CI environment.
 # Run `mix help test` for more information.
-config :debt_relief_tracker, DebtReliefTracker.Repo.Sqlite,
-  database: Path.expand("../data/debt_relief_tracker_test.db", __DIR__),
-  pool_size: 5,
-  # Browser tests hit the file from the test process and the served app at once.
-  busy_timeout: 15_000,
+#
+# Needs a running PostgreSQL. These defaults match the CI service container;
+# set DATABASE_URL to use a different server (see config/runtime.exs), or run
+# scripts/pg_test.sh for a throwaway local cluster.
+config :debt_relief_tracker, DebtReliefTracker.Repo,
+  username: "postgres",
+  password: "postgres",
+  hostname: "localhost",
+  database: "debt_relief_tracker_test#{System.get_env("MIX_TEST_PARTITION")}",
+  pool_size: 10,
   pool: Ecto.Adapters.SQL.Sandbox
 
 # Test-only encryption key -- fixed and checked in on purpose, same as

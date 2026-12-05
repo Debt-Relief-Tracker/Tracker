@@ -1,4 +1,4 @@
-defmodule DebtReliefTracker.Repo.Sqlite.Migrations.BackfillEncryptedColumns do
+defmodule DebtReliefTracker.Repo.Migrations.BackfillEncryptedColumns do
   @moduledoc """
   Reads every plaintext column added by `add_encrypted_columns.exs`,
   encrypts it through `DebtReliefTracker.Vault`, writes the ciphertext into

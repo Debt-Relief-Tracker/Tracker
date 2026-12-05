@@ -56,15 +56,10 @@ defmodule DebtReliefTracker.E2EE.Migration do
       and then either sees the rows gone (its FK fails) or is serialized
       before our digest read. Two racing finalizes serialize on the workspace
       row; the loser finds nothing left (`:already_clean`).
-    * SQLite: a no-op write on the workspace row first takes the database
-      write lock (SQLite has a single writer), so the digest read and the
-      deletes are one isolated unit.
 
   ## What it does not (and cannot) do
 
-  After SQLite finalize a best-effort `VACUUM` + WAL truncate runs OUTSIDE the
-  transaction to shrink the freed pages. On PostgreSQL nothing more is done:
-  old backups, WAL archives and replicas still contain the plaintext until
+  Nothing more is done after the transaction commits: old backups, WAL archives and replicas still contain the plaintext until
   they age out. Nothing here is logged: no snapshot content reaches Logger and
   the queries that matter bind only ids.
   """
@@ -285,8 +280,7 @@ defmodule DebtReliefTracker.E2EE.Migration do
   `{:error, :busy}` means a concurrent writer won a lock fight and everything
   rolled back; retry.
 
-  Options: `:compact` (default `true`; SQLite VACUUM after commit, `false` skips it),
-  `:confirm_remove_members` (must be exactly `true` when other
+  Options: `:confirm_remove_members` (must be exactly `true` when other
   members or pending invitations exist) and `:before_commit` (a 0-arity
   function run inside the transaction after all deletes, for tests to inject
   a failure; never set by the web layer).
@@ -309,13 +303,9 @@ defmodule DebtReliefTracker.E2EE.Migration do
   def finalize(%Workspace{} = workspace, user, digest, opts \\ []) do
     with {:ok, _} <- authorize(workspace, user) do
       result =
-        Repo.transaction(fn -> locked_finalize(workspace.id, user, digest, opts) end, tx_opts())
+        Repo.transaction(fn -> locked_finalize(workspace.id, user, digest, opts) end, @q)
 
       case result do
-        {:ok, {:ok, %{} = summary}} ->
-          if Keyword.get(opts, :compact, true), do: compact_sqlite()
-          {:ok, summary}
-
         {:ok, other} ->
           other
 
@@ -325,15 +315,10 @@ defmodule DebtReliefTracker.E2EE.Migration do
     end
   rescue
     # A concurrent writer won a lock fight (PostgreSQL deadlock victim /
-    # lock_timeout, SQLite busy). The transaction has rolled back; nothing was
+    # lock_timeout). The transaction has rolled back; nothing was
     # deleted. The caller may simply try again.
     e in Postgrex.Error ->
       if match?(%{code: code} when code in @busy_codes, e.postgres),
-        do: {:error, :busy},
-        else: reraise(e, __STACKTRACE__)
-
-    e in Exqlite.Error ->
-      if String.contains?(String.downcase(e.message), ["busy", "locked"]),
         do: {:error, :busy},
         else: reraise(e, __STACKTRACE__)
   end
@@ -379,10 +364,7 @@ defmodule DebtReliefTracker.E2EE.Migration do
   # included) means it was overwritten, rebuilt or rolled back since: refuse,
   # nothing is deleted. The row is locked so it cannot move before commit.
   defp verify_vault!(ws_id, opts) do
-    query =
-      if postgres?(),
-        do: from(v in Vault, where: v.workspace_id == ^ws_id, lock: "FOR UPDATE"),
-        else: from(v in Vault, where: v.workspace_id == ^ws_id)
+    query = from(v in Vault, where: v.workspace_id == ^ws_id, lock: "FOR UPDATE")
 
     rev = opts[:vault_rev]
     sha = opts[:vault_blob_sha256]
@@ -462,92 +444,58 @@ defmodule DebtReliefTracker.E2EE.Migration do
 
   # --- locking ------------------------------------------------------------------
 
-  defp sql!(statement),
-    do: Ecto.Adapters.SQL.query!(Repo.active_repo(), statement, [], @q)
-
-  # SQLite: BEGIN IMMEDIATE takes the single write lock up front (waiting via
-  # busy_timeout) instead of failing later when a deferred read upgrades.
-  defp tx_opts, do: if(postgres?(), do: @q, else: @q)
-
-  defp postgres?, do: Repo.active_repo() == DebtReliefTracker.Repo.Postgres
+  defp sql!(statement), do: Ecto.Adapters.SQL.query!(Repo, statement, [], @q)
 
   defp lock_workspace(ws_id) do
-    if postgres?() do
-      sql!("SET LOCAL lock_timeout = '10s'")
+    sql!("SET LOCAL lock_timeout = '10s'")
 
-      Repo.one(from(w in Workspace, where: w.id == ^ws_id, lock: "FOR UPDATE"), @q)
-    else
-      # SQLite: a no-op write takes the single-writer lock for the whole tx.
-      Repo.update_all(
-        from(w in Workspace, where: w.id == ^ws_id, update: [set: [name: w.name]]),
-        [],
-        @q
-      )
-
-      Repo.get(Workspace, ws_id, @q)
-    end
+    Repo.one(from(w in Workspace, where: w.id == ^ws_id, lock: "FOR UPDATE"), @q)
   end
 
   # Row locks on everything the digest covers, in a fixed order (workspace ->
   # debts -> payments -> profiles -> settings) so racing finalizes cannot
-  # deadlock. SQLite already holds the write lock.
+  # deadlock.
   defp lock_rows(ws_id) do
-    if postgres?() do
-      lock = fn query -> Repo.all(query, @q) end
+    lock = fn query -> Repo.all(query, @q) end
 
-      lock.(
-        from(d in Debt,
-          where: d.workspace_id == ^ws_id,
-          order_by: d.id,
-          select: d.id,
-          lock: "FOR UPDATE"
-        )
+    lock.(
+      from(d in Debt,
+        where: d.workspace_id == ^ws_id,
+        order_by: d.id,
+        select: d.id,
+        lock: "FOR UPDATE"
       )
+    )
 
-      lock.(
-        from(p in Payment,
-          where:
-            p.debt_id in subquery(from(d in Debt, where: d.workspace_id == ^ws_id, select: d.id)),
-          order_by: p.id,
-          select: p.id,
-          lock: "FOR UPDATE"
-        )
+    lock.(
+      from(p in Payment,
+        where:
+          p.debt_id in subquery(from(d in Debt, where: d.workspace_id == ^ws_id, select: d.id)),
+        order_by: p.id,
+        select: p.id,
+        lock: "FOR UPDATE"
       )
+    )
 
-      lock.(
-        from(r in RetirementProfile,
-          where: r.workspace_id == ^ws_id,
-          order_by: r.id,
-          select: r.id,
-          lock: "FOR UPDATE"
-        )
+    lock.(
+      from(r in RetirementProfile,
+        where: r.workspace_id == ^ws_id,
+        order_by: r.id,
+        select: r.id,
+        lock: "FOR UPDATE"
       )
+    )
 
-      lock.(
-        from(s in Setting,
-          where: s.workspace_id == ^ws_id,
-          order_by: s.id,
-          select: s.id,
-          lock: "FOR UPDATE"
-        )
+    lock.(
+      from(s in Setting,
+        where: s.workspace_id == ^ws_id,
+        order_by: s.id,
+        select: s.id,
+        lock: "FOR UPDATE"
       )
-    end
+    )
 
     :ok
-  end
-
-  # Best effort, never inside the transaction.
-  defp compact_sqlite do
-    if Repo.active_repo() == DebtReliefTracker.Repo.Sqlite do
-      sql!("VACUUM")
-      sql!("PRAGMA wal_checkpoint(TRUNCATE)")
-    end
-
-    :ok
-  rescue
-    _ -> :ok
-  catch
-    _, _ -> :ok
   end
 
   # --- authorization ------------------------------------------------------------

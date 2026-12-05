@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Runs migrations + the test suite against a THROWAWAY local Postgres cluster.
-# See docs/architecture/0001-dual-database-adapter.md ("Testing on Postgres").
+# Use this when you have the Postgres binaries but no running server you want
+# to point the tests at (otherwise plain `mix test` works, see README "Tests").
 #
 #   scripts/pg_test.sh                      # create db, migrate, mix test
 #   scripts/pg_test.sh test --include browser
-#   scripts/pg_test.sh migrate-check        # migrate up, rollback --all, migrate up
+#   scripts/pg_test.sh migrate-check        # migrate up, roll back the reversible tail, migrate up
 #   scripts/pg_test.sh run <cmd...>         # run any command with DATABASE_URL set (db created and migrated)
 #
 # The cluster lives in a fresh mktemp dir, listens on 127.0.0.1 only (trust
@@ -33,8 +34,6 @@ trap cleanup EXIT INT TERM
 
 export DATABASE_URL="ecto://postgres@127.0.0.1:$PORT/debt_relief_pg_test"
 export DATABASE_USE_SSL=false
-# Never inherit a SQLite path override.
-unset DATABASE_PATH || true
 export MIX_ENV=test
 
 cmd="${1:-test}"
@@ -42,22 +41,22 @@ cmd="${1:-test}"
 
 case "$cmd" in
   test)
-    mix ecto.create -r DebtReliefTracker.Repo.Postgres
-    mix ecto.migrate -r DebtReliefTracker.Repo.Postgres
+    mix ecto.create
+    mix ecto.migrate
     mix test "$@"
     ;;
   migrate-check)
-    mix ecto.create -r DebtReliefTracker.Repo.Postgres
-    mix ecto.migrate -r DebtReliefTracker.Repo.Postgres
+    mix ecto.create
+    mix ecto.migrate
     # DropPlaintextColumns (20260920130200) is irreversible by design, so roll
     # back only the reversible tail after it.
-    mix ecto.rollback --to 20260920140000 -r DebtReliefTracker.Repo.Postgres
-    mix ecto.migrate -r DebtReliefTracker.Repo.Postgres
-    mix ecto.migrations -r DebtReliefTracker.Repo.Postgres | tail -5
+    mix ecto.rollback --to 20260920140000
+    mix ecto.migrate
+    mix ecto.migrations | tail -5
     ;;
   run)
-    mix ecto.create -r DebtReliefTracker.Repo.Postgres
-    mix ecto.migrate -r DebtReliefTracker.Repo.Postgres
+    mix ecto.create
+    mix ecto.migrate
     "$@"
     ;;
   *)

@@ -1,4 +1,4 @@
-defmodule DebtReliefTracker.Repo.Sqlite.Migrations.AddDisplayNameOverriddenToUsers do
+defmodule DebtReliefTracker.Repo.Migrations.AddDisplayNameOverriddenToUsers do
   use Ecto.Migration
 
   # Set when a user edits their display name locally with no IdP write-back

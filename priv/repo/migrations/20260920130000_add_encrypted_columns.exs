@@ -1,4 +1,4 @@
-defmodule DebtReliefTracker.Repo.Sqlite.Migrations.AddEncryptedColumns do
+defmodule DebtReliefTracker.Repo.Migrations.AddEncryptedColumns do
   use Ecto.Migration
 
   # Adds the BLOB (SQLite) / BYTEA (Postgres) columns the

@@ -1,0 +1,177 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ELIXIR_VERSION: "1.19.0"
+  OTP_VERSION: "28.0.2"
+  NODE_VERSION: "22"
+  MIX_ENV: test
+
+jobs:
+  test:
+    name: Format, compile, test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    # PostgreSQL is a hard requirement of the app. config/test.exs defaults
+    # (postgres/postgres@localhost) match this service container.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: erlef/setup-beam@v1
+        with:
+          elixir-version: ${{ env.ELIXIR_VERSION }}
+          otp-version: ${{ env.OTP_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: assets/package-lock.json
+
+      - name: Cache deps and build
+        uses: actions/cache@v4
+        with:
+          path: |
+            deps
+            _build
+          key: mix-${{ runner.os }}-${{ env.OTP_VERSION }}-${{ env.ELIXIR_VERSION }}-${{ hashFiles('mix.lock') }}
+          restore-keys: |
+            mix-${{ runner.os }}-${{ env.OTP_VERSION }}-${{ env.ELIXIR_VERSION }}-
+
+      - run: mix deps.get
+      - run: npm ci --prefix assets
+      - run: mix assets.setup
+
+      - name: Check formatting
+        run: mix format --check-formatted
+
+      - name: Compile (warnings are errors)
+        run: mix compile --warnings-as-errors
+
+      # `mix test` creates and migrates the test database itself (see the
+      # `test` alias in mix.exs), so no separate ecto step is needed.
+      - name: Run tests
+        run: mix test
+
+      - name: Run JS unit tests
+        run: node --test assets/test/*.test.mjs
+
+  migrations:
+    name: Migrations up / down / up
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: erlef/setup-beam@v1
+        with:
+          elixir-version: ${{ env.ELIXIR_VERSION }}
+          otp-version: ${{ env.OTP_VERSION }}
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            deps
+            _build
+          key: mix-${{ runner.os }}-${{ env.OTP_VERSION }}-${{ env.ELIXIR_VERSION }}-${{ hashFiles('mix.lock') }}
+          restore-keys: |
+            mix-${{ runner.os }}-${{ env.OTP_VERSION }}-${{ env.ELIXIR_VERSION }}-
+
+      - run: mix deps.get
+
+      - name: Migrate a fresh database, roll back the reversible tail, migrate again
+        env:
+          # A distinct database so this never shares state with the test job.
+          DATABASE_URL: ecto://postgres:postgres@localhost/debt_relief_migration_check
+        run: |
+          mix ecto.create
+          mix ecto.migrate
+          # DropPlaintextColumns (20260920130200) is irreversible by design, so
+          # roll back only the reversible tail after it.
+          mix ecto.rollback --to 20260920140000
+          mix ecto.migrate
+          mix ecto.migrations | tail -5
+
+  docker:
+    name: Docker image and compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate docker-compose.yml
+        env:
+          SECRET_KEY_BASE: ci-placeholder
+          ENCRYPTION_KEY: ci-placeholder
+          RESEND_API_KEY: ci-placeholder
+          MAILER_FROM_EMAIL: ci@example.com
+          POSTGRES_PASSWORD: ci-placeholder
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+
+      # Builds the image and boots the real stack: app + Postgres sidecar, migrations on start-up,
+      # then waits for the app to answer HTTP.
+      - name: Smoke test docker compose
+        env:
+          MAILER_FROM_EMAIL: ci@example.com
+          RESEND_API_KEY: re_ci_placeholder
+        run: |
+          export SECRET_KEY_BASE="$(openssl rand -base64 64 | tr -d '\n')"
+          export ENCRYPTION_KEY="$(openssl rand -base64 32)"
+          export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          cp .env.example .env
+          docker compose up -d --build
+          for i in $(seq 1 60); do
+            if curl -fsSL -o /dev/null http://localhost:4123/; then
+              echo "app is up"
+              docker compose down -v
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose logs
+          docker compose down -v
+          exit 1

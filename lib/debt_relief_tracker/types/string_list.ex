@@ -1,10 +1,10 @@
 defmodule DebtReliefTracker.Types.StringList do
   @moduledoc """
   Stores a list of strings as a JSON-encoded text column, e.g.
-  `ApiToken.scopes`. Not `{:array, :string}` -- ADR 0001 (dual database
-  adapter) requires migrations to avoid Postgres-only types so the same
-  migration file works on SQLite too; a JSON-encoded string column works
-  identically on both.
+  `ApiToken.scopes`. Not `{:array, :string}`: the column was created as text
+  back when the app supported two databases (ADR 0001, superseded by ADR 0008),
+  and existing deployments store JSON-encoded strings there, so the format
+  must not change.
   """
 
   use Ecto.Type

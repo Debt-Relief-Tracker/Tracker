@@ -165,9 +165,8 @@ supervised endpoint (config keeps `server: false`; never `mix phx.server` /
 what the test seeded (so browser tests are never `async`), and drives headless
 Chromium through `test/browser/driver.mjs` (playwright-core over a Port).
 The driver uses the Chromium already cached in `~/.cache/ms-playwright`
-(override with `CHROMIUM_PATH`), so no download is needed. The test DB is SQLite by default; `scripts/pg_test.sh test --include browser`
-runs the same tests against a throwaway Postgres (ADR 0001, "Testing on
-Postgres").
+(override with `CHROMIUM_PATH`), so no download is needed. The test DB is PostgreSQL (see README "Tests"); with no server handy, `scripts/pg_test.sh test --include browser`
+runs the same tests against a throwaway Postgres (ADR 0008).
 
 Writing one:
 

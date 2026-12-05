@@ -9,17 +9,14 @@ defmodule DebtReliefTracker.Application do
   def start(_type, _args) do
     if Application.get_env(:debt_relief_tracker, :preload_modules, false), do: preload_modules()
 
-    active_repo = DebtReliefTracker.Repo.configured_repo()
-    DebtReliefTracker.Repo.set_active_repo(active_repo)
-
     children = [
       DebtReliefTrackerWeb.Telemetry,
-      # Must start before active_repo/the Migrator: the encryption backfill
+      # Must start before the Repo/the Migrator: the encryption backfill
       # migration and every DebtReliefTracker.Encrypted.* field need the
       # vault running to encrypt/decrypt.
       DebtReliefTracker.Vault,
-      active_repo,
-      {Ecto.Migrator, repos: [active_repo], skip: skip_migrations?()},
+      DebtReliefTracker.Repo,
+      {Ecto.Migrator, repos: [DebtReliefTracker.Repo], skip: skip_migrations?()},
       {DNSCluster,
        query: Application.get_env(:debt_relief_tracker, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: DebtReliefTracker.PubSub},
@@ -51,7 +48,7 @@ defmodule DebtReliefTracker.Application do
   end
 
   defp skip_migrations?() do
-    # By default, sqlite migrations are run when using a release
+    # Migrations run automatically at boot when running as a release
     System.get_env("RELEASE_NAME") == nil
   end
 

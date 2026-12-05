@@ -75,7 +75,7 @@ so hold the production bar for every migration.
 - Hologram keeps incremental build state that can go stale (symptom: browser
   `UndefinedFunctionError` for a function that exists): run `mix holo.clean`.
 - Real-browser tests are tagged `:browser` (`mix test --include browser`);
-  run one browser suite at a time (shared SQLite test DB).
+  run one browser suite at a time (shared Postgres test DB).
 - `Ecto.Migrator` runs at app boot (`application.ex`), so a new migration runs
   on the next server start or deploy -- the "migrations must be perfect" rules
   above apply to every migration, including additive ones.

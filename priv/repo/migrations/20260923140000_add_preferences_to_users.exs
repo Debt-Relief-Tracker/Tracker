@@ -1,4 +1,4 @@
-defmodule DebtReliefTracker.Repo.Sqlite.Migrations.AddPreferencesToUsers do
+defmodule DebtReliefTracker.Repo.Migrations.AddPreferencesToUsers do
   use Ecto.Migration
 
   # Per-user UI preferences (theme, ...) as one embedded map -- see

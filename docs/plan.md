@@ -8,9 +8,9 @@ decisions.
 
 ## Requirements beyond the feature list
 
-1. **Self-hosted, SQLite-first** — defaults to a SQLite file the operator can
-   bind-mount via Docker, but must support Postgres via env vars, as a single
-   Docker image that is runtime-switchable (not two separate builds). See
+1. **Self-hosted, Postgres-only** — runs with a PostgreSQL database (a sidecar
+   container in `docker-compose.yml`); SQLite support was removed (see
+   [ADR 0008](architecture/0008-postgres-only.md)). Originally dual-adapter, see
    [`architecture/0001-dual-database-adapter.md`](architecture/0001-dual-database-adapter.md).
 2. **Auth & sharing, Actual-Budget-style** — no login by default (single
    implicit user/workspace). Optionally wire up an external OIDC provider, at
@@ -36,13 +36,13 @@ retrofitting sqlite onto a Postgres-generated app is more work the other way
 around. Keep LiveView, Tailwind, esbuild, gettext, and mailer generators on
 (defaults).
 
-### Phase 2 — Dual database adapter (SQLite default, Postgres via env)
+### Phase 2 — Database adapter (originally dual; now Postgres only)
 
-See [ADR 0001](architecture/0001-dual-database-adapter.md) for the full
-design. Summary: two real `Ecto.Repo`s (`Repo.Sqlite`, `Repo.Postgres`) are
-compiled into the same release, and a thin non-Ecto `Repo` facade forwards
-calls to whichever one is activated at boot based on `DATABASE_URL` (Postgres)
-vs. `DATABASE_PATH` (SQLite, the default).
+Originally SQLite by default with Postgres via env
+([ADR 0001](architecture/0001-dual-database-adapter.md)). SQLite support has
+since been removed: a single `Ecto.Repo` (`DebtReliefTracker.Repo`) on
+PostgreSQL, configured by `DATABASE_URL`
+([ADR 0008](architecture/0008-postgres-only.md)).
 
 ### Phase 3 — Core domain & first-run seed data
 
@@ -88,9 +88,9 @@ hand-rolled-SVG approach once richer charts were needed).
 ### Phase 6 — Self-hosting / Docker
 
 See [ADR 0003](architecture/0003-self-hosting-and-docker.md). Multi-stage
-`Dockerfile` producing a `mix release`, `VOLUME /data`, default
-`DATABASE_PATH=/data/debt_tracker.db`, `docker-compose.yml` with SQLite-only
-and Postgres examples, `.env.example` documenting every supported env var.
+`Dockerfile` producing a `mix release`, `docker-compose.yml` running the app
+with a Postgres sidecar (originally SQLite-only; see ADR 0008),
+`.env.example` documenting every supported env var.
 
 ### Phase 7 — Optional OIDC auth & sharing
 
@@ -103,7 +103,7 @@ another logged-in user via `WorkspaceMember`.
 
 - `mix test` for the calculation engine — highest-value area for unit tests
   (payoff math correctness).
-- `mix phx.server` locally against the default SQLite path; manually exercise
+- `mix phx.server` locally against a local Postgres; manually exercise
   creating a debt, logging a payment, viewing the strategy comparison,
   toggling theme.
 - Re-run against `DATABASE_URL` pointed at a local Postgres to confirm the

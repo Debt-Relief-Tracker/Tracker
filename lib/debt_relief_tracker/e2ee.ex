@@ -89,7 +89,7 @@ defmodule DebtReliefTracker.E2EE do
   defp vaults_exist? do
     Repo.exists?(Vault)
   rescue
-    e in [Exqlite.Error, Postgrex.Error] ->
+    e in Postgrex.Error ->
       Logger.warning("could not check e2ee_vaults at boot: #{Exception.message(e)}")
       false
   end

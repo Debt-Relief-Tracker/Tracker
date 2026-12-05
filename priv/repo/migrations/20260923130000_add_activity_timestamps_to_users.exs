@@ -1,4 +1,4 @@
-defmodule DebtReliefTracker.Repo.Sqlite.Migrations.AddActivityTimestampsToUsers do
+defmodule DebtReliefTracker.Repo.Migrations.AddActivityTimestampsToUsers do
   use Ecto.Migration
 
   # Admin Users tab (AdminLive): last_login_at is set on each OIDC callback,

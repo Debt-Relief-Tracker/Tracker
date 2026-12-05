@@ -39,10 +39,7 @@ defmodule DebtReliefTracker.ActivityLog.Entry do
     # random UUIDs (see the UUID primary-key migration), an `:id` tiebreak
     # no longer approximates insertion order, and second-precision
     # timestamps collide easily (e.g. add-debt-then-log-payment in the same
-    # request). No migration needed: SQLite stores this column as plain
-    # TEXT with no format enforcement, and Postgres's underlying `timestamp`
-    # column already stores microsecond precision regardless of the Ecto
-    # type -- this is a schema-level (app-only) change on both adapters.
+    # request). No migration needed: this is a schema-level (app-only) change.
     timestamps(updated_at: false, type: :utc_datetime_usec)
   end
 

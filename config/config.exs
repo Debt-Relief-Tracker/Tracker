@@ -8,7 +8,7 @@
 import Config
 
 config :debt_relief_tracker,
-  ecto_repos: [DebtReliefTracker.Repo.Sqlite, DebtReliefTracker.Repo.Postgres],
+  ecto_repos: [DebtReliefTracker.Repo],
   generators: [timestamp_type: :utc_datetime, binary_id: true]
 
 # Content-Security-Policy for the Hologram app (/) --
@@ -16,11 +16,8 @@ config :debt_relief_tracker,
 # mode: :enforce | :report_only | :off. Enforced everywhere except dev (see dev.exs).
 config :debt_relief_tracker, :csp, mode: :enforce
 
-# Both repos share one priv/repo/migrations directory (see
-# docs/architecture/0001-dual-database-adapter.md) since only one adapter is
-# ever active at a time and migrations are written adapter-portably.
-config :debt_relief_tracker, DebtReliefTracker.Repo.Sqlite, priv: "priv/repo"
-config :debt_relief_tracker, DebtReliefTracker.Repo.Postgres, priv: "priv/repo"
+# PostgreSQL is the only supported database (docs/architecture/0008-postgres-only.md).
+config :debt_relief_tracker, DebtReliefTracker.Repo, priv: "priv/repo"
 
 # Configures the endpoint
 config :debt_relief_tracker, DebtReliefTrackerWeb.Endpoint,

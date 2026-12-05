@@ -1,4 +1,4 @@
-defmodule DebtReliefTracker.Repo.Sqlite.Migrations.CreatePayments do
+defmodule DebtReliefTracker.Repo.Migrations.CreatePayments do
   use Ecto.Migration
 
   def change do

@@ -108,18 +108,11 @@ defmodule DebtReliefTracker.MigrationHelpers do
   decrypted), as one searchable string. Used to prove a marker is gone.
   """
   def dump_all do
-    repo = Repo.active_repo()
+    tables_sql =
+      "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'"
 
-    {tables_sql, rows_sql} =
-      if repo == DebtReliefTracker.Repo.Postgres do
-        {"SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'",
-         &"SELECT * FROM \"#{&1}\""}
-      else
-        {"SELECT name FROM sqlite_master WHERE type = 'table'", &"SELECT * FROM \"#{&1}\""}
-      end
-
-    for [table] <- repo.query!(tables_sql).rows, not String.starts_with?(table, "sqlite_") do
-      for row <- repo.query!(rows_sql.(table)).rows, cell <- row do
+    for [table] <- Repo.query!(tables_sql).rows do
+      for row <- Repo.query!(~s(SELECT * FROM "#{table}")).rows, cell <- row do
         [inspect(cell, limit: :infinity, printable_limit: :infinity), decrypt(cell)]
       end
     end

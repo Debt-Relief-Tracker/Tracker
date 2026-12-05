@@ -35,17 +35,8 @@ debt_relief_tracker-*.tar
 npm-debug.log
 /assets/node_modules/
 
-# Database files
-*.db
-*.db-*
-
 # Local secrets/config for self-hosting (see .env.example)
 .env
-
-# SQLite data directory -- dev/test DB files (config/dev.exs, config/test.exs)
-# and docker-compose.yml's bind-mounted volume both live here.
-/data/
-
 
 # Hologram generated JavaScript bundles.
 /priv/static/hologram/

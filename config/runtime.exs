@@ -20,39 +20,42 @@ if System.get_env("PHX_SERVER") do
   config :debt_relief_tracker, DebtReliefTrackerWeb.Endpoint, server: true
 end
 
-# See docs/architecture/0001-dual-database-adapter.md: DATABASE_URL selects
-# Postgres; otherwise SQLite is used (the self-hosted default), reading the
-# file path from DATABASE_PATH. DebtReliefTracker.Application reads the
-# :ecto_adapter value set here to decide which real Ecto.Repo to start.
-database_url = System.get_env("DATABASE_URL")
+# PostgreSQL is the only supported database (docs/architecture/0008-postgres-only.md).
+# DATABASE_URL (ecto://USER:PASS@HOST/DATABASE) is required in production. In
+# dev/test it is optional and overrides the localhost defaults in config/dev.exs
+# and config/test.exs.
+database_url = System.get_env("DATABASE_URL") |> then(&if(&1 in [nil, ""], do: nil, else: &1))
 
 if database_url do
-  config :debt_relief_tracker, :ecto_adapter, :postgres
+  # SSL is on by default in production (managed Postgres such as Render's
+  # requires it) and off elsewhere. DATABASE_USE_SSL=false/0 turns it off for
+  # a plain-TCP sidecar Postgres (docker-compose.yml); true/1 turns it on.
+  default_ssl = if config_env() == :prod, do: "true", else: "false"
+  use_ssl = System.get_env("DATABASE_USE_SSL", default_ssl) not in ["false", "0"]
 
-  config :debt_relief_tracker, DebtReliefTracker.Repo.Postgres,
+  config :debt_relief_tracker, DebtReliefTracker.Repo,
     url: database_url,
-    # SSL on unless DATABASE_USE_SSL is explicitly "false"/"0" (local throwaway
-    # clusters, scripts/pg_test.sh). Render's managed Postgres needs it on.
-    ssl: System.get_env("DATABASE_USE_SSL") not in ["false", "0"],
+    ssl: use_ssl,
     pool_size: String.to_integer(System.get_env("POOL_SIZE") || "10")
 
-  # `DATABASE_URL=... mix test` runs the suite against Postgres (see
-  # scripts/pg_test.sh). The Sandbox pool is test-only.
+  # The Sandbox pool is test-only.
   if config_env() == :test do
-    config :debt_relief_tracker, DebtReliefTracker.Repo.Postgres,
+    config :debt_relief_tracker, DebtReliefTracker.Repo,
       pool: Ecto.Adapters.SQL.Sandbox,
       pool_size: 10
   end
-else
-  config :debt_relief_tracker, :ecto_adapter, :sqlite
+end
 
-  database_path =
-    System.get_env("DATABASE_PATH") ||
-      if config_env() == :prod, do: "/data/debt_tracker.db"
+if config_env() == :prod and is_nil(database_url) do
+  raise """
+  environment variable DATABASE_URL is missing.
+  PostgreSQL is required. For example:
 
-  if database_path do
-    config :debt_relief_tracker, DebtReliefTracker.Repo.Sqlite, database: database_path
-  end
+      DATABASE_URL=ecto://USER:PASSWORD@HOST/DATABASE
+
+  See the README's Docker section for a docker-compose.yml that runs Postgres
+  as a sidecar container.
+  """
 end
 
 # See docs/architecture/0002-auth-and-sharing-model.md: OIDC is entirely

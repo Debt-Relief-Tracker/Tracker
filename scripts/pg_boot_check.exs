@@ -11,17 +11,14 @@ alias DebtReliefTracker.{Accounts, Boot, Debts, Payments, Repo, Settings}
 
 unless System.get_env("DATABASE_URL"), do: raise("DATABASE_URL must be set")
 
-Application.put_env(:debt_relief_tracker, DebtReliefTracker.Repo.Postgres,
-  Application.fetch_env!(:debt_relief_tracker, DebtReliefTracker.Repo.Postgres)
+Application.put_env(:debt_relief_tracker, DebtReliefTracker.Repo,
+  Application.fetch_env!(:debt_relief_tracker, DebtReliefTracker.Repo)
   |> Keyword.put(:pool, DBConnection.ConnectionPool)
 )
 
 Application.put_env(:debt_relief_tracker, :run_scheduler, true)
 {:ok, _} = Application.ensure_all_started(:debt_relief_tracker)
 
-active = Repo.active_repo()
-IO.puts("active repo: #{inspect(active)}")
-true = active == DebtReliefTracker.Repo.Postgres
 
 # Boot twice: must be idempotent.
 :ok = Boot.run()

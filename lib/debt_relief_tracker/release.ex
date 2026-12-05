@@ -18,13 +18,8 @@ defmodule DebtReliefTracker.Release do
     {:ok, _, _} = Ecto.Migrator.with_repo(repo, &Ecto.Migrator.run(&1, :down, to: version))
   end
 
-  # Only the repo config/runtime.exs actually activates (DATABASE_URL vs.
-  # DATABASE_PATH, see docs/architecture/0001-dual-database-adapter.md) --
-  # not `:ecto_repos`, which lists both Repo.Sqlite and Repo.Postgres so
-  # `mix ecto.gen.migration` etc. know about both. Migrating the inactive
-  # one would just fail to connect.
   defp repos do
-    [DebtReliefTracker.Repo.configured_repo()]
+    Application.fetch_env!(@app, :ecto_repos)
   end
 
   defp load_app do

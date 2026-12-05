@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted.
+Accepted. (SQLite support was removed later -- see [ADR 0008](0008-postgres-only.md); SQLite-specific passages below are historical.)
 
 ## Context
 

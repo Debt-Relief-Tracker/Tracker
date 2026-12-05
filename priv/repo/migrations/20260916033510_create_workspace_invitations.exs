@@ -1,4 +1,4 @@
-defmodule DebtReliefTracker.Repo.Sqlite.Migrations.CreateWorkspaceInvitations do
+defmodule DebtReliefTracker.Repo.Migrations.CreateWorkspaceInvitations do
   use Ecto.Migration
 
   def change do

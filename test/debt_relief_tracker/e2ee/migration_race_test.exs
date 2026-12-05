@@ -4,7 +4,6 @@ defmodule DebtReliefTracker.E2EE.MigrationRaceTest do
   # Never async: it flips the global sandbox mode.
   use ExUnit.Case, async: false
 
-  import DebtReliefTracker.E2EEHelpers
   import DebtReliefTracker.MigrationHelpers
   import Ecto.Query
 
@@ -14,7 +13,7 @@ defmodule DebtReliefTracker.E2EE.MigrationRaceTest do
   alias DebtReliefTracker.Accounts.User
 
   setup do
-    repo = Repo.configured_repo()
+    repo = Repo
     Ecto.Adapters.SQL.Sandbox.mode(repo, :auto)
 
     Application.put_env(:debt_relief_tracker, :oidc,
@@ -23,17 +22,9 @@ defmodule DebtReliefTracker.E2EE.MigrationRaceTest do
       client_secret: "s"
     )
 
-    # Lazy code loading inside a SQLite write transaction can stall the whole
-    # race (the code server is a single process): load everything up front.
-    for app <- [
-          :debt_relief_tracker,
-          :plug_crypto,
-          :elixir,
-          :ecto,
-          :ecto_sql,
-          :exqlite,
-          :ecto_sqlite3
-        ],
+    # Lazy code loading in the middle of a race can skew its timing (the code
+    # server is a single process): load everything up front.
+    for app <- [:debt_relief_tracker, :plug_crypto, :elixir, :ecto, :ecto_sql, :postgrex],
         _ = Application.load(app),
         mod <- Application.spec(app, :modules) || [],
         do: Code.ensure_loaded(mod)
@@ -72,71 +63,38 @@ defmodule DebtReliefTracker.E2EE.MigrationRaceTest do
     e -> {:raised, e.__struct__, Exception.message(e)}
   end
 
-  @tag :sqlite_only
-  test "SQLite: compaction leaves no plaintext bytes in the database file or WAL" do
-    repo = Repo.configured_repo()
-
-    if repo == DebtReliefTracker.Repo.Sqlite do
-      path = Keyword.fetch!(repo.config(), :database)
-      files = fn -> for f <- [path, path <> "-wal"], File.exists?(f), do: File.read!(f) end
-      has_marker? = fn -> Enum.any?(files.(), &String.contains?(&1, marker())) end
-
-      {owner, ws, digest} = fresh("vac")
-      # claim_email is the one plaintext column that carries the marker
-      assert has_marker?.()
-
-      assert {:ok, %{deleted: %{retirement_profiles: 1}}} = fin(ws, owner, digest)
-      refute has_marker?.()
-    end
-  end
-
-  defp sqlite?, do: Repo.configured_repo() == DebtReliefTracker.Repo.Sqlite
-
-  # SQLite has one writer; under contention a loser may time out waiting
-  # (raise) instead of seeing "already clean". That is acceptable ONLY because
-  # the transaction rolled back: the state checks below prove it.
+  # A loser of a lock fight must see "already clean" / a changed digest, or be
+  # told to retry; never a raise. The state checks below prove nothing else
+  # changed.
   defp acceptable_loser?({:ok, :already_clean}), do: true
   defp acceptable_loser?({:error, :changed}), do: true
   defp acceptable_loser?({:error, :busy}), do: true
-  defp acceptable_loser?({:raised, _, _}), do: sqlite?()
   defp acceptable_loser?(_), do: false
 
   test "racing finalizes: exactly one deletes, the rest see nothing left" do
     {owner, ws, digest} = fresh("fin")
-    racers = if sqlite?(), do: 2, else: 4
+    racers = 4
     vo = vopts(ws)
 
     results =
       1..racers
       |> Enum.map(fn _ ->
         Task.async(fn ->
-          safely(fn -> Migration.finalize(ws, owner, digest, [compact: false] ++ vo) end)
+          safely(fn -> Migration.finalize(ws, owner, digest, vo) end)
         end)
       end)
       |> Task.await_many(60_000)
 
     {winners, losers} = Enum.split_with(results, &match?({:ok, %{deleted: _}}, &1))
-    assert length(winners) <= 1
+    # PostgreSQL serializes on the row lock: exactly one winner, always.
+    assert [{:ok, %{deleted: %{debts: 1, payments: 1}}}] = winners
     assert Enum.all?(losers, &acceptable_loser?/1), inspect(losers)
 
-    counts = table_counts(ws)
-
-    case winners do
-      [{:ok, %{deleted: %{debts: 1, payments: 1}}}] ->
-        assert %{debts: 0, payments: 0, activity: 0, profiles: 0, vaults: 1} = counts
-
-      [] ->
-        # Only possible on SQLite lock timeouts: nothing may have changed.
-        assert sqlite?()
-        assert counts.debts == 1 and counts.payments == 1 and counts.profiles == 1
-    end
-
-    # PostgreSQL serializes on the row lock: exactly one winner, always.
-    unless sqlite?(), do: assert(length(winners) == 1)
+    assert %{debts: 0, payments: 0, activity: 0, profiles: 0, vaults: 1} = table_counts(ws)
   end
 
   test "finalize racing payment writers is never partial and never loses a payment" do
-    for round <- 1..if(sqlite?(), do: 2, else: 6) do
+    for round <- 1..6 do
       {owner, ws, digest} = fresh("w#{round}")
       [debt] = Debts.list_debts(ws)
 
@@ -159,7 +117,7 @@ defmodule DebtReliefTracker.E2EE.MigrationRaceTest do
       finalizer =
         Task.async(fn ->
           Process.sleep(:rand.uniform(6) - 1)
-          safely(fn -> Migration.finalize(ws, owner, digest, [compact: false] ++ vo) end)
+          safely(fn -> Migration.finalize(ws, owner, digest, vo) end)
         end)
 
       result = Task.await(finalizer, 60_000)
@@ -176,9 +134,7 @@ defmodule DebtReliefTracker.E2EE.MigrationRaceTest do
 
         # Nothing at all was deleted.
         other ->
-          assert other in [{:error, :changed}, {:error, :busy}] or
-                   (match?({:raised, _, _}, other) and sqlite?()),
-                 inspect(other)
+          assert other in [{:error, :changed}, {:error, :busy}], inspect(other)
 
           assert counts.debts == 1 and counts.profiles == 1 and counts.vaults == 1
           assert counts.payments >= 1
@@ -187,7 +143,7 @@ defmodule DebtReliefTracker.E2EE.MigrationRaceTest do
   end
 
   test "plaintext writers racing finalize can never re-create plaintext after the commit" do
-    for round <- 1..if(sqlite?(), do: 2, else: 6) do
+    for round <- 1..6 do
       {owner, ws, digest} = fresh("g#{round}")
       [debt] = Debts.list_debts(ws)
       vo = vopts(ws)
@@ -225,7 +181,7 @@ defmodule DebtReliefTracker.E2EE.MigrationRaceTest do
       finalizer =
         Task.async(fn ->
           Process.sleep(:rand.uniform(6) - 1)
-          safely(fn -> Migration.finalize(ws, owner, digest, [compact: false] ++ vo) end)
+          safely(fn -> Migration.finalize(ws, owner, digest, vo) end)
         end)
 
       result = Task.await(finalizer, 60_000)
@@ -233,8 +189,7 @@ defmodule DebtReliefTracker.E2EE.MigrationRaceTest do
 
       # The vault exists from the start, so every writer is refused.
       for w <- writes do
-        assert w == {:error, :workspace_encrypted} or (match?({:raised, _, _}, w) and sqlite?()),
-               inspect(w)
+        assert w == {:error, :workspace_encrypted}, inspect(w)
       end
 
       # A later writer is refused too, and the end state is clean.
@@ -250,8 +205,7 @@ defmodule DebtReliefTracker.E2EE.MigrationRaceTest do
           assert %{debts: 0, payments: 0, activity: 0, profiles: 0, vaults: 1} = table_counts(ws)
 
         other ->
-          assert other in [{:error, :busy}] or (match?({:raised, _, _}, other) and sqlite?()),
-                 inspect(other)
+          assert other == {:error, :busy}, inspect(other)
 
           assert %{debts: 1, payments: 1, profiles: 1} = table_counts(ws)
       end

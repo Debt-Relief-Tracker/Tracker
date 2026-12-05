@@ -1,4 +1,4 @@
-defmodule DebtReliefTracker.Repo.Sqlite.Migrations.MigrateRetirementDataOffSettings do
+defmodule DebtReliefTracker.Repo.Migrations.MigrateRetirementDataOffSettings do
   use Ecto.Migration
 
   # One-time move of the old single-household retirement/income scalars off

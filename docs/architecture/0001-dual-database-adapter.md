@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted.
+**Superseded by [ADR 0008](0008-postgres-only.md)** -- SQLite support has
+been removed and PostgreSQL is now the only database. Kept for history.
 
 ## Context
 

@@ -1,4 +1,4 @@
-defmodule DebtReliefTracker.Repo.Sqlite.Migrations.DropLegacyIdColumns do
+defmodule DebtReliefTracker.Repo.Migrations.DropLegacyIdColumns do
   use Ecto.Migration
 
   # Drops the `legacy_id` scaffolding column added by

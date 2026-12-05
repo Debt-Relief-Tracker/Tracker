@@ -1,22 +1,58 @@
-# Default self-hosted setup: SQLite only, no external database.
+# Self-hosted setup: the app plus a PostgreSQL sidecar container.
 #
-#   cp .env.example .env   # then fill in SECRET_KEY_BASE (mix phx.gen.secret)
+#   cp .env.example .env   # fill in SECRET_KEY_BASE, ENCRYPTION_KEY, POSTGRES_PASSWORD,
+#                          # RESEND_API_KEY and MAILER_FROM_EMAIL (see .env.example)
 #   docker compose up -d --build
 #
-# Your data persists in ./data on the host (bind-mounted to /data in the
-# container, the default DATABASE_PATH -- see Dockerfile and
-# docs/architecture/0001-dual-database-adapter.md).
+# Your data lives in the `postgres_data` named volume (the database) -- the
+# app container itself is stateless. Postgres is only reachable from the app
+# over the compose network; no port is published to the host.
 #
-# To use Postgres instead, see docker-compose.postgres.yml.
+# Back it up with pg_dump (see README "Backups"). A dump is only restorable
+# into a working app together with your ENCRYPTION_KEY.
+# docs/architecture/0008-postgres-only.md has the background.
 services:
   app:
     build: .
+    # Passes every optional setting from .env (OIDC, E2EE, FORCE_SSL, ...) through
+    # to the container; the variables below are required and checked up front.
+    env_file: .env
     ports:
       - "${PORT:-4123}:4123"
     environment:
       PHX_HOST: "${PHX_HOST:-localhost}"
       PORT: "4123"
       SECRET_KEY_BASE: "${SECRET_KEY_BASE:?set SECRET_KEY_BASE in .env -- generate one with: mix phx.gen.secret}"
-    volumes:
-      - ./data:/data
+      ENCRYPTION_KEY: "${ENCRYPTION_KEY:?set ENCRYPTION_KEY in .env -- see .env.example}"
+      RESEND_API_KEY: "${RESEND_API_KEY:?set RESEND_API_KEY in .env}"
+      MAILER_FROM_EMAIL: "${MAILER_FROM_EMAIL:?set MAILER_FROM_EMAIL in .env}"
+      # `postgres` is the service name below. Special characters in
+      # POSTGRES_PASSWORD must be URL-encoded here (or just use a hex/base64url
+      # password, e.g. `openssl rand -hex 24`).
+      DATABASE_URL: "ecto://debt_relief_tracker:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres/debt_relief_tracker"
+      # The sidecar speaks plain TCP on the private compose network. Remove
+      # this (SSL is on by default in production) when pointing DATABASE_URL
+      # at a managed Postgres instead.
+      DATABASE_USE_SSL: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: debt_relief_tracker
+      POSTGRES_USER: debt_relief_tracker
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U debt_relief_tracker -d debt_relief_tracker"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
